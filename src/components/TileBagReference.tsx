@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
+  computeTileUsage,
   getLetterBasePoints,
   playTabletopSound,
   SCRABBLE_TILES,
+  type LetterMultiplier,
 } from '../data/scrabbleData';
 
 export interface PlayerSummary {
@@ -12,7 +14,7 @@ export interface PlayerSummary {
 }
 
 interface TileBagReferenceProps {
-  playedWords: { word: string; blankCount: number }[];
+  playedWords: { word: string; letterMultipliers: LetterMultiplier[] }[];
   players: PlayerSummary[];
   onApplyEndgameAdjustment: (adjustments: { playerId: string; delta: number; note: string }[]) => void;
 }
@@ -27,23 +29,15 @@ export const TileBagReference: React.FC<TileBagReferenceProps> = ({
   const [endgameApplied, setEndgameApplied] = useState(false);
 
   // Count how many of each tile have been played in recorded turns
-  const usedCounts: Record<string, number> = {};
-  let usedBlanks = 0;
-
-  playedWords.forEach(({ word, blankCount }) => {
-    usedBlanks += blankCount;
-    const clean = word.toUpperCase().replace(/[^A-Z]/g, '');
-    for (const ch of clean) {
-      usedCounts[ch] = (usedCounts[ch] || 0) + 1;
-    }
-  });
+  const { usedCounts, usedBlanks, totalPlayedTiles } = computeTileUsage(playedWords);
 
   const allTileKeys = Object.keys(SCRABBLE_TILES);
-  const totalPlayedTiles = Object.values(usedCounts).reduce((a, b) => a + b, 0);
   const estimatedRemainingTotal = Math.max(0, 100 - totalPlayedTiles);
 
   const handleCalculateEndgame = (e: React.FormEvent) => {
     e.preventDefault();
+    if (endgameApplied) return;
+
     const adjustments: { playerId: string; delta: number; note: string }[] = [];
     let totalDeductedFromOthers = 0;
 
@@ -228,9 +222,10 @@ export const TileBagReference: React.FC<TileBagReferenceProps> = ({
             )}
             <button
               type="submit"
-              className="px-4 py-2.5 text-xs font-semibold text-white bg-[#114B36] hover:bg-[#0D3B2A] rounded-xl transition-colors whitespace-nowrap shrink-0"
+              disabled={endgameApplied}
+              className="px-4 py-2.5 text-xs font-semibold text-white bg-[#114B36] hover:bg-[#0D3B2A] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shrink-0"
             >
-              Apply Endgame Rack Adjustments
+              {endgameApplied ? 'Endgame Applied' : 'Apply Endgame Rack Adjustments'}
             </button>
           </div>
         </form>

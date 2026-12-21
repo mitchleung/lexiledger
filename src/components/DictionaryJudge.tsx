@@ -101,11 +101,12 @@ export const DictionaryJudge: React.FC<DictionaryJudgeProps> = ({
     });
   };
 
+  const effectiveBingo = isBingo && cleanWord.length >= 7;
   const scoreBreakdown = calculateWordScore(
     cleanWord,
     letterMultipliers,
     wordMultiplier,
-    isBingo,
+    effectiveBingo,
     0
   );
 
@@ -210,7 +211,9 @@ export const DictionaryJudge: React.FC<DictionaryJudgeProps> = ({
 
               <button
                 type="button"
+                disabled={cleanWord.length < 7 && !isBingo}
                 onClick={() => {
+                  if (cleanWord.length < 7 && !isBingo) return;
                   playTabletopSound('tile');
                   setIsBingo((b) => !b);
                 }}
@@ -218,7 +221,8 @@ export const DictionaryJudge: React.FC<DictionaryJudgeProps> = ({
                   isBingo
                     ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46] font-semibold'
                     : 'bg-[#FAF8F5] border-[#D6CFC5] text-[#44403C] hover:bg-[#F0ECE3]'
-                }`}
+                } disabled:opacity-50 disabled:cursor-not-allowed`}
+                title={cleanWord.length < 7 ? 'Bingo requires a 7-tile play' : 'Toggle 50-point bingo bonus'}
               >
                 +50 Bingo (7 Tiles)
               </button>
@@ -325,7 +329,7 @@ export const DictionaryJudge: React.FC<DictionaryJudgeProps> = ({
                   type="button"
                   onClick={() => {
                     playTabletopSound('valid');
-                    onSendToScorer(cleanWord, letterMultipliers, wordMultiplier, isBingo);
+                    onSendToScorer(cleanWord, letterMultipliers, wordMultiplier, effectiveBingo);
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#114B36] hover:bg-[#0D3B2A] rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >

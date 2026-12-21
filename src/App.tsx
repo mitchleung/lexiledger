@@ -299,15 +299,17 @@ export default function App() {
     return [...playerStats].sort((a, b) => b.totalScore - a.totalScore);
   }, [playerStats]);
 
+  const effectiveBingo = isBingo && cleanWord.length >= 7;
+
   const currentScorePreview = useMemo(() => {
     return calculateWordScore(
       cleanWord,
       letterMultipliers,
       wordMultiplier,
-      isBingo,
+      effectiveBingo,
       Number(crossWordsPoints) || 0
     );
-  }, [cleanWord, letterMultipliers, wordMultiplier, isBingo, crossWordsPoints]);
+  }, [cleanWord, letterMultipliers, wordMultiplier, effectiveBingo, crossWordsPoints]);
 
   const handleToggleTileMultiplier = (index: number) => {
     const order: LetterMultiplier[] = ['1x', 'DL', 'TL', 'BLANK'];
@@ -371,7 +373,7 @@ export default function App() {
       secondaryWords: crossWordsDesc.trim() || undefined,
       letterMultipliers: [...letterMultipliers],
       wordMultiplier,
-      isBingo,
+      isBingo: effectiveBingo,
       crossWordsPoints: Number(crossWordsPoints) || 0,
       pointsEarned: currentScorePreview.totalScore,
       isValidDictionaryWord: verification.isValid,
@@ -415,14 +417,24 @@ export default function App() {
 
   const handleUndoLastTurn = () => {
     if (turns.length === 0) return;
+    const last = turns[turns.length - 1];
     playTabletopSound('tile');
     setTurns((prev) => prev.slice(0, -1));
-    setActivePlayerIndex((prev) => (prev - 1 + players.length) % players.length);
+    if (last.actionType !== 'ADJUSTMENT') {
+      setActivePlayerIndex((prev) => (prev - 1 + players.length) % players.length);
+    }
   };
 
   const handleDeleteTurnById = (turnId: string) => {
+    const target = turns.find((t) => t.id === turnId);
+    if (!target) return;
     playTabletopSound('tile');
-    setTurns((prev) => prev.filter((t) => t.id !== turnId));
+    const next = turns.filter((t) => t.id !== turnId);
+    setTurns(next);
+    if (target.actionType !== 'ADJUSTMENT') {
+      const consumed = next.filter((t) => t.actionType !== 'ADJUSTMENT').length;
+      setActivePlayerIndex(players.length > 0 ? consumed % players.length : 0);
+    }
   };
 
   const handleAddPlayerSeat = () => {
@@ -437,6 +449,8 @@ export default function App() {
 
   const handleRemovePlayerSeat = (playerId: string) => {
     if (players.length <= 2) return;
+    const hasTurns = turns.some((t) => t.playerId === playerId);
+    if (hasTurns) return; // prevent orphaning scored history
     setPlayers((prev) => prev.filter((p) => p.id !== playerId));
     setActivePlayerIndex(0);
   };
@@ -517,7 +531,7 @@ export default function App() {
       .filter((t) => t.actionType === 'PLAY')
       .map((t) => ({
         word: t.word,
-        blankCount: t.letterMultipliers.filter((m) => m === 'BLANK').length,
+        letterMultipliers: t.letterMultipliers,
       }));
   }, [turns]);
 
@@ -829,7 +843,7 @@ export default function App() {
                         </div>
                       )}
 
-                      {players.length > 2 && !isEditing && (
+                      {players.length > 2 && !isEditing && !turns.some((t) => t.playerId === player.id) && (
                         <button
                           type="button"
                           onClick={() => handleRemovePlayerSeat(player.id)}
@@ -1063,7 +1077,9 @@ export default function App() {
 
                     <button
                       type="button"
+                      disabled={cleanWord.length < 7 && !isBingo}
                       onClick={() => {
+                        if (cleanWord.length < 7 && !isBingo) return;
                         playTabletopSound('tile');
                         setIsBingo((b) => !b);
                       }}
@@ -1071,7 +1087,8 @@ export default function App() {
                         isBingo
                           ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46] font-semibold'
                           : 'bg-[#FAF8F5] border-[#D6CFC5] text-[#44403C] hover:bg-[#F0ECE3]'
-                      }`}
+                      } disabled:opacity-50 disabled:cursor-not-allowed`}
+                      title={cleanWord.length < 7 ? 'Bingo requires a 7-tile play' : 'Toggle 50-point bingo bonus'}
                     >
                       <Award className="w-3.5 h-3.5" />
                       7-Tile Bingo (+50 pts)

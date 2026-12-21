@@ -50,6 +50,36 @@ export function getEffectiveTilePoints(char: string, multiplier: LetterMultiplie
   return base;
 }
 
+export interface PlayedWordTiles {
+  word: string;
+  letterMultipliers: LetterMultiplier[];
+}
+
+export function computeTileUsage(playedWords: PlayedWordTiles[]): {
+  usedCounts: Record<string, number>;
+  usedBlanks: number;
+  totalPlayedTiles: number;
+} {
+  const usedCounts: Record<string, number> = {};
+  let usedBlanks = 0;
+
+  playedWords.forEach(({ word, letterMultipliers }) => {
+    const clean = word.toUpperCase().replace(/[^A-Z]/g, '');
+    for (let i = 0; i < clean.length; i++) {
+      if (letterMultipliers[i] === 'BLANK') {
+        usedBlanks += 1;
+      } else {
+        const ch = clean[i];
+        usedCounts[ch] = (usedCounts[ch] || 0) + 1;
+      }
+    }
+  });
+
+  const totalPlayedTiles =
+    Object.values(usedCounts).reduce((a, b) => a + b, 0) + usedBlanks;
+  return { usedCounts, usedBlanks, totalPlayedTiles };
+}
+
 export function calculateWordScore(
   word: string,
   letterMultipliers: LetterMultiplier[],
@@ -492,6 +522,8 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
     return res;
   }
 
+  let lookupFailed = false;
+
   // 2. Query Free Dictionary API
   try {
     const response = await fetch(
@@ -529,9 +561,13 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
         verificationCache.set(word, res);
         return res;
       }
+    } else if (response.status !== 404) {
+      // Non-404 failure (rate limit/server error) should not poison cache
+      lookupFailed = true;
     }
   } catch {
-    // Fall through to Datamuse lexical lookup
+    // Network error: fall through but don't cache a negative result
+    lookupFailed = true;
   }
 
   // 3. Fallback to Datamuse Lexical API (handles inflected plurals, verb conjugations, and obscure words)
@@ -572,9 +608,12 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
         verificationCache.set(word, res);
         return res;
       }
+    } else if (dmResponse.status !== 404) {
+      lookupFailed = true;
     }
   } catch {
-    // Ignore network error
+    // Network error: do not cache a negative result
+    lookupFailed = true;
   }
 
   const invalidRes: DictionaryVerificationResult = {
@@ -583,11 +622,17 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
     basePoints,
     partOfSpeech: 'not found',
     definitions: [
-      `"${word}" was not found in the Scrabble dictionary. Abbreviations, proper nouns, hyphenated words, and apostrophes are not permitted.`,
+      lookupFailed
+        ? `"${word}" could not be verified right now (dictionary lookup failed). Check your connection and try again.`
+        : `"${word}" was not found in the Scrabble dictionary. Abbreviations, proper nouns, hyphenated words, and apostrophes are not permitted.`,
     ],
     source: 'Tournament Lexicon (TWL/CSW)',
   };
-  verificationCache.set(word, invalidRes);
+
+  // Only cache definitive "not found" results; transient failures should be retryable.
+  if (!lookupFailed) {
+    verificationCache.set(word, invalidRes);
+  }
   return invalidRes;
 }
 
