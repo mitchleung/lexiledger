@@ -431,6 +431,36 @@ export interface DictionaryVerificationResult {
 
 const verificationCache = new Map<string, DictionaryVerificationResult>();
 
+let enable1Set: Set<string> | null = null;
+let enable1Promise: Promise<Set<string>> | null = null;
+
+export function resetDictionaryCachesForTests() {
+  verificationCache.clear();
+  enable1Set = null;
+  enable1Promise = null;
+}
+
+async function loadEnable1(): Promise<Set<string>> {
+  if (enable1Set) return enable1Set;
+  if (!enable1Promise) {
+    enable1Promise = (async () => {
+      try {
+        const r = await fetch('/enable1.txt');
+        if (!r.ok) { enable1Set = new Set(); return enable1Set; }
+        const text = await r.text();
+        const words = text.split(/\r?\n/).map(w => w.trim().toUpperCase()).filter(Boolean);
+        if (words.length < 100 || !words.includes('AA')) { enable1Set = new Set(); return enable1Set; }
+        enable1Set = new Set(words);
+        return enable1Set;
+      } catch {
+        enable1Set = new Set();
+        return enable1Set;
+      }
+    })();
+  }
+  return enable1Promise;
+}
+
 export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVerificationResult> {
   const word = rawWord.trim().toUpperCase().replace(/[^A-Z]/g, '');
 
@@ -522,6 +552,25 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
     return res;
   }
 
+  // 1c. ENABLE1 word list (public domain) — definitive Scrabble validity.
+  const enable1 = await loadEnable1();
+  const hasEnable1 = enable1.size > 0;
+  const inEnable1 = hasEnable1 && enable1.has(word);
+  if (hasEnable1 && !inEnable1) {
+    const invalidRes: DictionaryVerificationResult = {
+      word,
+      isValid: false,
+      basePoints,
+      partOfSpeech: 'not found',
+      definitions: [
+        `"${word}" was not found in the ENABLE1 Scrabble word list. Abbreviations, proper nouns, hyphenated words, and apostrophes are not permitted.`,
+      ],
+      source: 'Tournament Lexicon (TWL/CSW)',
+    };
+    verificationCache.set(word, invalidRes);
+    return invalidRes;
+  }
+
   let lookupFailed = false;
 
   // 2. Query Free Dictionary API
@@ -584,29 +633,35 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
         Array.isArray(dmData[0].defs) &&
         dmData[0].defs.length > 0
       ) {
-        const rawDefs: string[] = dmData[0].defs.slice(0, 3);
-        const parsedDefs = rawDefs.map((d) => {
-          const parts = d.split('\t');
-          return parts.length > 1 ? parts[1] : d;
-        });
-        const firstTab = rawDefs[0].split('\t')[0];
-        const posMap: Record<string, string> = {
-          n: 'noun',
-          v: 'verb',
-          adj: 'adjective',
-          adv: 'adverb',
-        };
+        const tags: string[] = Array.isArray(dmData[0].tags) ? dmData[0].tags : [];
+        const isProperTagged = tags.includes('prop');
+        if (!isProperTagged || inEnable1) {
+          const rawDefs: string[] = dmData[0].defs.slice(0, 3);
+          const parsedDefs = rawDefs.map((d) => {
+            const parts = d.split('\t');
+            return parts.length > 1 ? parts[1] : d;
+          });
+          const firstTab = rawDefs[0].split('\t')[0];
+          const posMap: Record<string, string> = {
+            n: 'noun',
+            v: 'verb',
+            adj: 'adjective',
+            adv: 'adverb',
+            u: 'word',
+          };
 
-        const res: DictionaryVerificationResult = {
-          word,
-          isValid: true,
-          basePoints,
-          partOfSpeech: posMap[firstTab] || 'word',
-          definitions: parsedDefs,
-          source: 'Lexical Database',
-        };
-        verificationCache.set(word, res);
-        return res;
+          const res: DictionaryVerificationResult = {
+            word,
+            isValid: true,
+            basePoints,
+            partOfSpeech: posMap[firstTab] || 'word',
+            definitions: parsedDefs,
+            source: 'Lexical Database',
+            specialNote: inEnable1 ? 'Valid Scrabble Word (ENABLE1)' : undefined,
+          };
+          verificationCache.set(word, res);
+          return res;
+        }
       }
     } else if (dmResponse.status !== 404) {
       lookupFailed = true;
@@ -614,6 +669,20 @@ export async function verifyScrabbleWord(rawWord: string): Promise<DictionaryVer
   } catch {
     // Network error: do not cache a negative result
     lookupFailed = true;
+  }
+
+  if (inEnable1) {
+    const validRes: DictionaryVerificationResult = {
+      word,
+      isValid: true,
+      basePoints,
+      partOfSpeech: 'word',
+      definitions: ['Valid Scrabble word (ENABLE1 word list). Definition not available from dictionary lookup.'],
+      source: 'Tournament Lexicon (TWL/CSW)',
+      specialNote: 'Valid Scrabble Word (ENABLE1)',
+    };
+    verificationCache.set(word, validRes);
+    return validRes;
   }
 
   const invalidRes: DictionaryVerificationResult = {

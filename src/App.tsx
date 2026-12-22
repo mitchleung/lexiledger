@@ -1619,8 +1619,8 @@ export default function App() {
       {/* New Game Setup Modal */}
       {showNewGameModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="bg-white border border-[#E6E1DA] rounded-2xl max-w-md w-full p-6 space-y-5 shadow-xl">
-            <div className="flex items-center justify-between border-b border-[#E6E1DA] pb-3">
+          <div className="bg-white border border-[#E6E1DA] rounded-2xl max-w-md w-full p-7 sm:p-8 space-y-6 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E6E1DA] pb-4">
               <h2 className="text-lg font-bold text-[#1C1917]">
                 Start New Scrabble Match
               </h2>
@@ -1633,18 +1633,18 @@ export default function App() {
               </button>
             </div>
 
-            <form onSubmit={handleStartNewGame} className="space-y-4">
+            <form onSubmit={handleStartNewGame} className="space-y-6">
               <div>
-                <span className="block text-xs font-semibold text-[#44403C] mb-2">
+                <span className="block text-xs font-semibold text-[#44403C] mb-3">
                   Number of Players (2–4)
                 </span>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-3">
                   {[2, 3, 4].map((count) => (
                     <button
                       key={count}
                       type="button"
                       onClick={() => setSetupPlayerCount(count)}
-                      className={`py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                      className={`py-2.5 text-xs font-semibold rounded-xl border transition-colors ${
                         setupPlayerCount === count
                           ? 'bg-[#114B36] text-white border-[#114B36]'
                           : 'bg-[#FAF8F5] text-[#44403C] border-[#D6CFC5]'
@@ -1656,12 +1656,12 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-3">
                 <span className="block text-xs font-semibold text-[#44403C]">
                   Player Names (In Turn Order)
                 </span>
                 {Array.from({ length: setupPlayerCount }).map((_, idx) => (
-                  <div key={idx} className="flex items-center gap-2">
+                  <div key={idx} className="flex items-center gap-3">
                     <span className="font-mono text-xs text-[#78716C] w-14">
                       Seat #{idx + 1}
                     </span>
@@ -1678,13 +1678,13 @@ export default function App() {
                         });
                       }}
                       placeholder={`Player ${idx + 1}`}
-                      className="flex-1 px-3 py-2 bg-[#FAF8F5] border border-[#D6CFC5] rounded-xl text-sm text-[#1C1917] focus:outline-none focus:border-[#114B36]"
+                      className="flex-1 px-3 py-2.5 bg-[#FAF8F5] border border-[#D6CFC5] rounded-xl text-sm text-[#1C1917] focus:outline-none focus:border-[#114B36]"
                     />
                   </div>
                 ))}
               </div>
 
-              <div className="pt-3 border-t border-[#E6E1DA] flex items-center justify-end gap-2">
+              <div className="pt-4 border-t border-[#E6E1DA] flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowNewGameModal(false)}

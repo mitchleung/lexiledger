@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { verifyScrabbleWord } from './scrabbleData';
+import { resetDictionaryCachesForTests, verifyScrabbleWord } from './scrabbleData';
 
 afterEach(() => {
+  resetDictionaryCachesForTests();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -12,6 +13,9 @@ describe('verifyScrabbleWord (Bug 7 regression)', () => {
 
     const fetchMock = vi
       .fn()
+      // ENABLE1 load attempt (fails -> fallback to old remote behavior)
+      .mockRejectedValueOnce(new Error('network down'))
+      // first attempt: dictionary lookups fail transiently
       .mockRejectedValueOnce(new Error('network down'))
       .mockRejectedValueOnce(new Error('network down'))
       // second attempt: first API fails, second succeeds
@@ -36,6 +40,8 @@ describe('verifyScrabbleWord (Bug 7 regression)', () => {
     const word = 'ZZQQJJ';
     const fetchMock = vi
       .fn()
+      // ENABLE1 load attempt (fails -> fallback to old remote behavior)
+      .mockResolvedValueOnce({ ok: false, status: 404 } as Response)
       .mockResolvedValueOnce({ ok: false, status: 404 } as Response)
       .mockResolvedValueOnce({ ok: false, status: 404 } as Response);
 
@@ -47,7 +53,32 @@ describe('verifyScrabbleWord (Bug 7 regression)', () => {
 
     const second = await verifyScrabbleWord(word);
     expect(second.isValid).toBe(false);
-    // Cached definitive result: no extra fetch calls
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    // ENABLE1 load (1) + 2 dictionary lookups = 3; second result cached
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects EAZY when ENABLE1 is loaded (definitive validity)', async () => {
+    const fakeEnable1 = ['aa', 'easy', 'hello', 'world', ...Array.from({length: 120}, (_,i)=>`word${i}`)].join('\n');
+    const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, text: async () => fakeEnable1 } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await verifyScrabbleWord('EAZY');
+    expect(res.isValid).toBe(false);
+    expect(res.definitions[0]).toMatch(/ENABLE1/);
+  });
+
+  it('accepts EASY when ENABLE1 is loaded', async () => {
+    const fakeEnable1 = ['aa', 'easy', 'hello', 'world', ...Array.from({length: 120}, (_,i)=>`word${i}`)].join('\n');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, text: async () => fakeEnable1 } as Response)
+      // Free Dictionary API returns a definition
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => [{ meanings: [{ partOfSpeech: 'adjective', definitions: [{ definition: 'Not difficult.' }] }] }],
+      } as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await verifyScrabbleWord('EASY');
+    expect(res.isValid).toBe(true);
   });
 });
